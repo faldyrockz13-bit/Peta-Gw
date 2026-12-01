@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="PETA GW - Navigasi GPS Akurat, Multi-Titik Antar Paket Kurir & Ojol">
+    <title>PETA GW</title>
+
+    <!-- PWA Manifest & Icons -->
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        navy: { 800: '#1e293b', 900: '#0f172a', 950: '#020617' }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts & Phosphor Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- Leaflet CSS & JS (Open-Source Map Engine) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <style>
+        * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; padding: 0; font-family: 'Inter', sans-serif; overflow: hidden; user-select: none; }
+        input { user-select: text; }
+        #map { width: 100%; height: 100%; z-index: 1; }
+        .leaflet-control-attribution { font-size: 9px !important; background: rgba(255,255,255,0.7) !important; }
+        .leaflet-top.leaflet-left { top: 138px; left: 10px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Animasi Marker GPS Kurir */
+        .gps-pulse {
+            width: 22px; height: 22px; background: #0ea5e9; border: 3px solid #ffffff;
+            border-radius: 50%; box-shadow: 0 0 0 6px rgba(14, 165, 233, 0.35), 0 4px 10px rgba(0,0,0,0.4);
+            position: relative;
+        }
+        .gps-pulse::after {
+            content: ''; position: absolute; inset: -10px; border-radius: 50%;
+            border: 2px solid #0ea5e9; animation: radarPulse 1.8s infinite ease-out;
+        }
+        @keyframes radarPulse {
+            0% { transform: scale(0.6); opacity: 0.9; }
+            100% { transform: scale(1.8); opacity: 0; }
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-900">
+
+    <!-- SPLASH SCREEN PEMBUKA -->
+    <div id="app-splash" class="fixed inset-0 z-50 bg-gradient-to-b from-navy-950 via-navy-900 to-slate-900 text-white flex flex-col items-center justify-between px-6 py-12 text-center transition-opacity duration-500">
+        <div></div>
+        <div class="flex flex-col items-center max-w-xs space-y-5">
+            <div class="w-24 h-24 rounded-3xl bg-gradient-to-br from-[#39ff14] via-[#22c55e] to-[#15803d] flex flex-col items-center justify-center shadow-2xl shadow-emerald-500/30 border-2 border-white/30">
+                <i class="ph-fill ph-moped text-4xl text-white"></i>
+                <span class="font-black text-xs tracking-wider text-white mt-1">PETA GW</span>
+            </div>
+            <div class="space-y-2">
+                <h1 class="text-xl font-black tracking-tight">PETA GW</h1>
+                <p class="text-sm font-bold text-emerald-400 leading-snug">
+                    "Navigasi GPS Akurat, Multi-Titik Antar Paket & Hitung Tarif Otomatis!"
+                </p>
+            </div>
+        </div>
+        <div class="w-full max-w-xs space-y-3">
+            <button onclick="closeSplash()" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-navy-950 font-black text-sm shadow-lg active:scale-95 transition">
+                Mulai Narik & Antar Paket
+            </button>
+            <p class="text-[11px] text-slate-400">GPS Real-Time • Hemat Kuota • Tanpa Iklan</p>
+        </div>
+    </div>
+
+    <!-- PANEL PENCARIAN & STATUS ATAS -->
+    <div class="fixed top-0 left-0 right-0 z-30 p-3 space-y-2 pointer-events-none">
+        <div class="max-w-lg mx-auto bg-navy-900/95 backdrop-blur-md text-white rounded-2xl shadow-xl border border-white/10 p-2.5 pointer-events-auto">
+            <div class="flex items-center gap-2">
+                <!-- Logo Kecil -->
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#39ff14] to-[#16a34a] flex flex-col items-center justify-center shrink-0 text-white shadow">
+                    <i class="ph-fill ph-navigation-arrow text-lg"></i>
+                </div>
+                <!-- Input Pencarian Alamat -->
+                <div class="relative flex-1">
+                    <input type="text" id="search-input" placeholder="Cari alamat, gang, toko, atau koordinat..."
+                        oninput="handleSearchInput(this.value)"
+                        class="w-full bg-navy-800 text-white placeholder-slate-400 text-xs font-medium pl-3 pr-8 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-emerald-400">
+                    <button onclick="clearSearch()" id="btn-clear-search" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                        <i class="ph-bold ph-x text-sm"></i>
+                    </button>
+                </div>
+                <!-- Tombol Titik Favorit / Basecamp -->
+                <button onclick="openSavedPlacesModal()" class="p-2.5 rounded-xl bg-navy-800 hover:bg-slate-700 text-amber-400 shrink-0" title="Lokasi Tersimpan">
+                    <i class="ph-fill ph-star text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Bar Info Kecepatan & Akurasi GPS -->
+            <div class="flex items-center justify-between text-[10px] text-slate-300 mt-2 px-1">
+                <div class="flex items-center gap-1.5">
+                    <span id="gps-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="gps-status">Mencari sinyal satelit GPS...</span>
+                </div>
+                <div class="flex items-center gap-3 font-semibold">
+                    <span id="gps-speed" class="text-emerald-400">0 km/j</span>
+                    <span id="gps-acc" class="text-slate-400">Akurasi: -</span>
+                </div>
+            </div>
+
+            <!-- Dropdown Hasil Pencarian -->
+            <div id="search-results" class="hidden mt-2 max-h-60 overflow-y-auto bg-navy-800 rounded-xl border border-slate-700 divide-y divide-slate-700/70"></div>
+        </div>
+
+        <!-- Banner Instruksi Belokan Aktif (Muncul Saat Navigasi Berjalan) -->
+        <div id="nav-banner" class="hidden max-w-lg mx-auto bg-emerald-600 text-white rounded-2xl shadow-xl p-3.5 flex items-center justify-between pointer-events-auto border border-emerald-400/40">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                    <i id="nav-step-icon" class="ph-bold ph-arrow-up text-2xl"></i>
+                </div>
+                <div class="min-w-0">
+                    <div id="nav-step-dist" class="text-xs font-extrabold text-emerald-100">Ikuti jalur rute</div>
+                    <div id="nav-step-text" class="text-sm font-bold truncate">Menuju titik tujuan...</div>
+                </div>
+            </div>
+            <button onclick="stopNavigation()" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shrink-0 ml-2 shadow">
+                Selesai
+            </button>
+        </div>
+    </div>
+
+    <!-- KANVAS PETA UTAMA -->
+    <div id="map"></div>
+
+    <!-- TOMBOL KONTROL KANAN (LAYER SATELIT, FOLLOW GPS, MULTI-STOP) -->
+    <div class="fixed right-3 top-36 z-20 flex flex-col gap-2.5">
+        <!-- Ganti Peta Jalan / Satelit -->
+        <button onclick="toggleMapLayer()" id="btn-layer" class="w-11 h-11 rounded-2xl bg-white text-navy-900 shadow-lg border border-slate-200 flex items-center justify-center active:scale-90 transition" title="Peta Satelit / Jalan">
+            <i class="ph-bold ph-stack text-xl"></i>
+        </button>
+
+        <!-- Kunci Kamera ke Posisi GPS -->
+        <button onclick="centerToUserGPS(true)" id="btn-gps-center" class="w-11 h-11 rounded-2xl bg-sky-600 text-white shadow-lg flex items-center justify-center active:scale-90 transition" title="Pusatkan ke Lokasi Saya">
+            <i class="ph-bold ph-crosshair text-xl"></i>
+        </button>
+
+        <!-- Tambah Titik Tujuan dari Tekan Peta -->
+        <button onclick="openWaypointsModal()" class="w-11 h-11 rounded-2xl bg-navy-900 text-amber-400 shadow-lg border border-white/10 flex flex-col items-center justify-center active:scale-90 transition relative" title="Daftar Titik Antar (Multi-Stop)">
+            <i class="ph-bold ph-map-pin-line text-xl"></i>
+            <span id="waypoint-badge" class="hidden absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center">0</span>
+        </button>
+
+        <!-- Kalkulator Tarif & Bensin -->
+        <button onclick="openFareSettingsModal()" class="w-11 h-11 rounded-2xl bg-white text-emerald-700 shadow-lg border border-slate-200 flex items-center justify-center active:scale-90 transition" title="Pengaturan Tarif & Bensin">
+            <i class="ph-bold ph-calculator text-xl"></i>
+        </button>
+    </div>
+
+    <!-- PANEL RUTE & ESTIMASI BAWAH (BOTTOM SHEET) -->
+    <div id="route-panel" class="fixed bottom-0 left-0 right-0 z-30 p-3 pointer-events-none">
+        <div class="max-w-lg mx-auto bg-white rounded-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.18)] border border-slate-200 p-4 pointer-events-auto space-y-3">
+            
+            <!-- Jika Belum Ada Tujuan -->
+            <div id="panel-empty" class="flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-navy-900">Ketuk Peta atau Cari Alamat</div>
+                    <p class="text-[11px] text-slate-500 truncate">Tekan titik mana saja di peta untuk menambah tujuan antar.</p>
+                </div>
+                <button onclick="openWaypointsModal()" class="px-3.5 py-2.5 rounded-xl bg-navy-900 text-white text-xs font-bold shrink-0 flex items-center gap-1.5">
+                    <i class="ph-bold ph-list-numbers"></i> Daftar Antar
+                </button>
+            </div>
+
+            <!-- Jika Rute Sudah Terbentuk -->
+            <div id="panel-active" class="hidden space-y-3">
+                <!-- Pilihan Moda Kendaraan -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl flex-1">
+                        <button onclick="setTravelMode('motorcycle')" id="mode-motorcycle" class="py-1.5 rounded-lg text-[11px] font-bold bg-navy-900 text-white flex items-center justify-center gap-1">
+                            <i class="ph-fill ph-moped"></i> Motor
+                        </button>
+                        <button onclick="setTravelMode('car')" id="mode-car" class="py-1.5 rounded-lg text-[11px] font-bold text-slate-600 flex items-center justify-center gap-1">
+                            <i class="ph-fill ph-car"></i> Mobil
+                        </button>
+                        <button onclick="setTravelMode('foot')" id="mode-foot" class="py-1.5 rounded-lg text-[11px] font-bold text-slate-600 flex items-center justify-center gap-1">
+                            <i class="ph-fill ph-person-simple-walk"></i> Jalan
+                        </button>
+                    </div>
+                    <button onclick="clearAllWaypoints()" class="p-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold" title="Hapus Rute">
+                        <i class="ph-bold ph-trash text-base"></i>
+                    </button>
+                </div>
+
+                <!-- Ringkasan Jarak, Waktu, Estimasi Tarif & Bensin -->
+                <div class="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-2xl border border-slate-200/80 text-center">
+                    <div>
+                        <span class="text-[10px] text-slate-400 block">Jarak & Waktu</span>
+                        <div class="text-xs font-extrabold text-navy-900"><span id="route-dist">0 km</span> • <span id="route-time" class="text-emerald-600">0 mnt</span></div>
+                    </div>
+                    <div class="border-x border-slate-200">
+                        <span class="text-[10px] text-slate-400 block">Est. Ongkir</span>
+                        <div id="route-fare" class="text-xs font-extrabold text-sky-700">Rp 0</div>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-slate-400 block">Est. Bensin</span>
+                        <div id="route-fuel" class="text-xs font-extrabold text-amber-600">Rp 0</div>
+                    </div>
+                </div>
+
+                <!-- Tujuan Berikutnya & Tombol Mulai Navigasi -->
+                <div class="flex items-center gap-2">
+                    <button onclick="openWaypointsModal()" class="px-3 py-3 rounded-2xl bg-slate-100 text-navy-900 text-xs font-bold flex items-center gap-1.5 shrink-0">
+                        <i class="ph-bold ph-map-pin"></i> <span id="stop-count-label">1 Titik</span>
+                    </button>
+                    <button onclick="startNavigation()" id="btn-start-nav" class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-2 active:scale-95 transition">
+                        <i class="ph-fill ph-navigation-arrow text-base"></i>
+                        <span>MULAI NAVIGASI</span>
+                    </button>
+                    <button onclick="openExternalGoogleMaps()" class="p-3 rounded-2xl bg-sky-100 text-sky-700 shrink-0" title="Buka di Google Maps Asli">
+                        <i class="ph-bold ph-arrow-square-out text-base"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL SISTEM (DAFTAR TITIK ANTAR, LOKASI FAVORIT, KALKULATOR TARIF) -->
+    <div id="modal-bg" class="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div id="modal-box" class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[88vh] overflow-y-auto p-5 shadow-2xl space-y-4"></div>
+    </div>
+
+    <!-- TOAST NOTIFIKASI -->
+    <div id="toast-box" class="fixed top-28 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-sm pointer-events-none space-y-2"></div>
+
+    <script>
+        // =========================================================================
+        // STATE APLIKASI NAVIGASI KURIR & OJOL
+        // =========================================================================
+        let map, streetLayer, satelliteLayer, isSatellite = false;
+        let userMarker = null, userAccuracyCircle = null;
+        let routePolyline = null, waypointMarkers = [];
+        let searchTimeout = null;
+
+        const NavState = {
+            userPos: null, // { lat, lng, speed, accuracy, heading }
+            followUser: true,
+            isNavigating: false,
+            travelMode: 'motorcycle', // motorcycle | car | foot
+            waypoints: [], // Array of { id, name, lat, lng, note, done }
+            routeSteps: [],
+            routeSummary: { distanceKm: 0, durationMin: 0 },
+            savedPlaces: JSON.parse(localStorage.getItem('rute_gw_places') || '[]'),
+            fareConfig: JSON.parse(localStorage.getItem('rute_gw_fare') || JSON.stringify({
+                baseFare: 8000,
+                perKmRate: 2500,
+                fuelKmPerLiter: 45, // 1 liter Pertalite = 45 km (motor)
+                fuelPricePerLiter: 10000
+            }))
+        };
+
+        // =========================================================================
+        // INISIALISASI PETA LEAFLET & GPS REAL-TIME
+        // =========================================================================
+        function initMap() {
+            // Default koordinat awal: Bogor / Jabodetabek (langsung pindah saat GPS aktif)
+            const initialLat = -6.5971;
+            const initialLng = 106.8060;
+
+            map = L.map('map', {
+                zoomControl: true,
+                attributionControl: true
+            }).setView([initialLat, initialLng], 15);
+
+            streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '© OpenStreetMap'
+            }).addTo(map);
+
+            satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19,
+                attribution: '© Esri Satellite'
+            });
+
+            // Matikan auto-follow jika user menggeser peta manual
+            map.on('dragstart', () => {
+                NavState.followUser = false;
+                document.getElementById('btn-gps-center').className = 'w-11 h-11 rounded-2xl bg-white text-navy-900 shadow-lg border border-slate-200 flex items-center justify-center active:scale-90 transition';
+            });
+
+            // Ketuk peta untuk menambah titik tujuan paket/penumpang
+            map.on('click', (e) => {
+                const { lat, lng } = e.latlng;
+                addWaypointFromMapTap(lat, lng);
+            });
+
+            startGPSTracking();
+        }
+
+        function startGPSTracking() {
+            if (!('geolocation' in navigator)) {
+                document.getElementById('gps-status').textContent = 'GPS tidak didukung perangkat';
+                return;
+            }
+
+            navigator.geolocation.watchPosition(
+                (pos) => {
+                    const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+                    NavState.userPos = { lat: latitude, lng: longitude, accuracy, speed, heading };
+
+                    // Update status bar atas
+                    const dot = document.getElementById('gps-dot');
+                    dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                    document.getElementById('gps-status').textContent = 'GPS Aktif • Terkunci';
+                    
+                    const kmh = speed ? Math.round(speed * 3.6) : 0;
+                    document.getElementById('gps-speed').textContent = `${kmh} km/j`;
+                    document.getElementById('gps-acc').textContent = `Akurasi: ±${Math.round(accuracy)}m`;
+
+                    updateUserMarker(latitude, longitude, accuracy);
+
+                    if (NavState.followUser) {
+                        map.setView([latitude, longitude], NavState.isNavigating ? 17 : map.getZoom(), { animate: true });
+                    }
+
+                    // Jika sedang navigasi atau ada titik tujuan, perbarui rute otomatis
+                    if (NavState.waypoints.some(w => !w.done)) {
+                        if (NavState.isNavigating) {
+                            checkProximityToNextStop(latitude, longitude);
+                        }
+                        calculateRoute();
+                    }
+                },
+                (err) => {
+                    document.getElementById('gps-dot').className = 'w-2 h-2 rounded-full bg-rose-500';
+                    document.getElementById('gps-status').textContent = 'Aktifkan Lokasi/GPS di HP Anda';
+                },
+                {
+                    enableHighAccuracy: true,
+                    maximumAge: 2000,
+                    timeout: 10000
+                }
+            );
+        }
+
+        function updateUserMarker(lat, lng, accuracy) {
+            const gpsIcon = L.divIcon({
+                className: 'custom-gps-icon',
+                html: '<div class="gps-pulse"></div>',
+                iconSize: [22, 22],
+                iconAnchor: [11, 11]
+            });
+
+            if (!userMarker) {
+                userMarker = L.marker([lat, lng], { icon: gpsIcon, zIndexOffset: 1000 }).addTo(map);
+                userAccuracyCircle = L.circle([lat, lng], {
+                    radius: accuracy,
+                    color: '#0ea5e9',
+                    fillColor: '#0ea5e9',
+                    fillOpacity: 0.12,
+                    weight: 1
+                }).addTo(map);
+                map.setView([lat, lng], 16);
+            } else {
+                userMarker.setLatLng([lat, lng]);
+                userAccuracyCircle.setLatLng([lat, lng]).setRadius(accuracy);
+            }
+        }
+
+        function centerToUserGPS(forceToast = false) {
+            if (!NavState.userPos) {
+                if (forceToast) showToast('Menunggu sinyal GPS HP Anda...', 'info');
+                return;
+            }
+            NavState.followUser = true;
+            document.getElementById('btn-gps-center').className = 'w-11 h-11 rounded-2xl bg-sky-600 text-white shadow-lg flex items-center justify-center active:scale-90 transition';
+            map.setView([NavState.userPos.lat, NavState.userPos.lng], 17, { animate: true });
+        }
+
+        function toggleMapLayer() {
+            const btn = document.getElementById('btn-layer');
+            if (!isSatellite) {
+                map.removeLayer(streetLayer);
+                satelliteLayer.addTo(map);
+                isSatellite = true;
+                btn.className = 'w-11 h-11 rounded-2xl bg-navy-900 text-emerald-400 shadow-lg border border-white/20 flex items-center justify-center active:scale-90 transition';
+                showToast('Tampilan Peta Satelit Aktif', 'info');
+            } else {
+                map.removeLayer(satelliteLayer);
+                streetLayer.addTo(map);
+                isSatellite = false;
+                btn.className = 'w-11 h-11 rounded-2xl bg-white text-navy-900 shadow-lg border border-slate-200 flex items-center justify-center active:scale-90 transition';
+                showToast('Tampilan Peta Jalan Aktif', 'info');
+            }
+        }
+
+        // =========================================================================
+        // PENCARIAN ALAMAT & GEOCODING (NOMINATIM OPENSTREETMAP)
+        // =========================================================================
+        function handleSearchInput(query) {
+            const clearBtn = document.getElementById('btn-clear-search');
+            const resultsBox = document.getElementById('search-results');
+
+            if (!query.trim()) {
+                clearBtn.classList.add('hidden');
+                resultsBox.classList.add('hidden');
+                return;
+            }
+
+            clearBtn.classList.remove('hidden');
+            clearTimeout(searchTimeout);
+
+            // Cek jika user menempel koordinat langsung (contoh: -6.5971, 106.8060)
+            const coordMatch = query.trim().match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
+            if (coordMatch) {
+                const lat = parseFloat(coordMatch[1]);
+                const lng = parseFloat(coordMatch[2]);
+                resultsBox.innerHTML = `
+                    <button onclick="selectSearchResult('Titik Koordinat (${lat.toFixed(5)}, ${lng.toFixed(5)})', ${lat}, ${lng})" class="w-full text-left p-3 hover:bg-slate-700 flex items-center gap-2.5">
+                        <i class="ph-fill ph-map-pin text-emerald-400 text-lg shrink-0"></i>
+                        <div>
+                            <div class="text-xs font-bold text-white">Menuju Koordinat GPS</div>
+                            <div class="text-[11px] text-slate-300">${lat}, ${lng}</div>
+                        </div>
+                    </button>`;
+                resultsBox.classList.remove('hidden');
+                return;
+            }
+
+            searchTimeout = setTimeout(async () => {
+                resultsBox.innerHTML = `<div class="p-3 text-xs text-slate-300 flex items-center gap-2"><i class="ph ph-spinner animate-spin"></i> Mencari alamat...</div>`;
+                resultsBox.classList.remove('hidden');
+
+                try {
+                    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=id&limit=6&addressdetails=1`;
+                    const res = await fetch(url, { headers: { 'Accept-Language': 'id' } });
+                    const data = await res.json();
+
+                    if (!data || data.length === 0) {
+                        resultsBox.innerHTML = `<div class="p-3 text-xs text-slate-400">Alamat tidak ditemukan. Coba ketuk langsung di peta.</div>`;
+                        return;
+                    }
+
+                    resultsBox.innerHTML = data.map(item => {
+                        const shortName = item.display_name.split(',')[0];
+                        return `
+                        <button onclick="selectSearchResult('${escapeAttr(shortName)}', ${item.lat}, ${item.lon}, '${escapeAttr(item.display_name)}')"
+                            class="w-full text-left p-3 hover:bg-slate-700 flex items-start gap-2.5 transition">
+                            <i class="ph-fill ph-map-pin text-rose-400 text-base mt-0.5 shrink-0"></i>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white truncate">${escapeHTML(shortName)}</div>
+                                <div class="text-[10px] text-slate-300 line-clamp-2">${escapeHTML(item.display_name)}</div>
+                            </div>
+                        </button>`;
+                    }).join('');
+                } catch (e) {
+                    resultsBox.innerHTML = `<div class="p-3 text-xs text-rose-400">Gagal memuat pencarian. Cek koneksi internet.</div>`;
+                }
+            }, 450);
+        }
+
+        function selectSearchResult(name, lat, lng, fullAddress = '') {
+            clearSearch();
+            addWaypoint({
+                id: 'wp_' + Date.now(),
+                name: name,
+                address: fullAddress || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+                lat: parseFloat(lat),
+                lng: parseFloat(lng),
+                note: '',
+                done: false
+            });
+            map.setView([lat, lng], 16);
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('btn-clear-search').classList.add('hidden');
+            document.getElementById('search-results').classList.add('hidden');
+        }
+
+        // =========================================================================
+        // MANAJEMEN MULTI-TITIK ANTAR (WAYPOINTS KURIR & OJOL)
+        // =========================================================================
+        async function addWaypointFromMapTap(lat, lng) {
+            const tempId = 'wp_' + Date.now();
+            const wp = {
+                id: tempId,
+                name: `Titik Antar #${NavState.waypoints.length + 1}`,
+                address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+                lat, lng,
+                note: '',
+                done: false
+            };
+            addWaypoint(wp);
+
+            // Reverse geocoding untuk mengambil nama jalan asli secara otomatis
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+                const data = await res.json();
+                if (data && data.display_name) {
+                    const target = NavState.waypoints.find(w => w.id === tempId);
+                    if (target) {
+                        target.name = data.display_name.split(',')[0];
+                        target.address = data.display_name;
+                        renderWaypointMarkers();
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function addWaypoint(wp) {
+            NavState.waypoints.push(wp);
+            renderWaypointMarkers();
+            calculateRoute();
+            showToast(`Ditambahkan: ${wp.name}`);
+        }
+
+        function renderWaypointMarkers() {
+            waypointMarkers.forEach(m => map.removeLayer(m));
+            waypointMarkers = [];
+
+            const activeStops = NavState.waypoints.filter(w => !w.done);
+            const badge = document.getElementById('waypoint-badge');
+            if (activeStops.length > 0) {
+                badge.textContent = activeStops.length;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            activeStops.forEach((wp, idx) => {
+                const pinHtml = `
+                    <div style="background:${idx === 0 ? '#e11d48' : '#0f172a'}; color:white; width:28px; height:28px; border-radius:50%; border:2.5px solid white; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:12px; box-shadow:0 4px 10px rgba(0,0,0,0.4);">
+                        ${idx + 1}
+                    </div>`;
+                const icon = L.divIcon({ className: 'wp-pin', html: pinHtml, iconSize: [28, 28], iconAnchor: [14, 14] });
+                const marker = L.marker([wp.lat, wp.lng], { icon })
+                    .addTo(map)
+                    .bindPopup(`<b>Tujuan #${idx + 1}: ${escapeHTML(wp.name)}</b><br><small>${escapeHTML(wp.address)}</small>`);
+                waypointMarkers.push(marker);
+            });
+        }
+
+        function setTravelMode(mode) {
+            NavState.travelMode = mode;
+            ['motorcycle', 'car', 'foot'].forEach(m => {
+                const btn = document.getElementById(`mode-${m}`);
+                btn.className = m === mode
+                    ? 'py-1.5 rounded-lg text-[11px] font-bold bg-navy-900 text-white flex items-center justify-center gap-1'
+                    : 'py-1.5 rounded-lg text-[11px] font-bold text-slate-600 flex items-center justify-center gap-1';
+            });
+            calculateRoute();
+        }
+
+        // =========================================================================
+        // PERHITUNGAN RUTE JALAN & TURN-BY-TURN (OSRM ROUTING ENGINE)
+        // =========================================================================
+        async function calculateRoute() {
+            const activeStops = NavState.waypoints.filter(w => !w.done);
+            if (activeStops.length === 0) {
+                document.getElementById('panel-empty').classList.remove('hidden');
+                document.getElementById('panel-active').classList.add('hidden');
+                if (routePolyline) { map.removeLayer(routePolyline); routePolyline = null; }
+                return;
+            }
+
+            document.getElementById('panel-empty').classList.add('hidden');
+            document.getElementById('panel-active').classList.remove('hidden');
+            document.getElementById('stop-count-label').textContent = `${activeStops.length} Titik`;
+
+            // Titik mulai dari posisi GPS user (atau tengah peta jika GPS belum lock)
+            const startLat = NavState.userPos ? NavState.userPos.lat : map.getCenter().lat;
+            const startLng = NavState.userPos ? NavState.userPos.lng : map.getCenter().lng;
+
+            const coordsList = [`${startLng},${startLat}`, ...activeStops.map(w => `${w.lng},${w.lat}`)].join(';');
+            const profile = NavState.travelMode === 'foot' ? 'foot' : 'driving';
+
+            try {
+                const url = `https://router.project-osrm.org/route/v1/${profile}/${coordsList}?overview=full&geometries=geojson&steps=true`;
+                const res = await fetch(url);
+                const data = await res.json();
+
+                if (data.code !== 'Ok' || !data.routes || data.routes.length === 0) {
+                    showToast('Rute jalan tidak ditemukan untuk titik ini', 'error');
+                    return;
+                }
+
+                const route = data.routes[0];
+                const geoCoords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+
+                if (routePolyline) map.removeLayer(routePolyline);
+                routePolyline = L.polyline(geoCoords, {
+                    color: '#0284c7',
+                    weight: 6,
+                    opacity: 0.9,
+                    lineJoin: 'round'
+                }).addTo(map);
+
+                if (!NavState.isNavigating) {
+                    map.fitBounds(routePolyline.getBounds(), { padding: [70, 160] });
+                }
+
+                // Hitung Jarak & Estimasi Waktu (Motor lebih lincah 15% dibanding mobil di kemacetan)
+                const distKm = route.distance / 1000;
+                let durationMin = Math.round(route.duration / 60);
+                if (NavState.travelMode === 'motorcycle') durationMin = Math.max(1, Math.round(durationMin * 0.85));
+
+                NavState.routeSummary = { distanceKm: distKm, durationMin };
+                NavState.routeSteps = route.legs[0]?.steps || [];
+
+                updateRouteMetricsUI(distKm, durationMin);
+                updateNextTurnBanner();
+            } catch (err) {
+                console.warn('Routing error:', err);
+            }
+        }
+
+        function updateRouteMetricsUI(distKm, durationMin) {
+            document.getElementById('route-dist').textContent = distKm < 1 ? `${Math.round(distKm * 1000)} m` : `${distKm.toFixed(1)} km`;
+            document.getElementById('route-time').textContent = durationMin >= 60
+                ? `${Math.floor(durationMin / 60)}j ${durationMin % 60}m`
+                : `${durationMin} mnt`;
+
+            // Hitung Estimasi Tarif Ojol / Kurir
+            const cfg = NavState.fareConfig;
+            const estFare = Math.round(cfg.baseFare + (distKm * cfg.perKmRate));
+            const estFuel = Math.round((distKm / Math.max(1, cfg.fuelKmPerLiter)) * cfg.fuelPricePerLiter);
+
+            document.getElementById('route-fare').textContent = 'Rp ' + estFare.toLocaleString('id-ID');
+            document.getElementById('route-fuel').textContent = 'Rp ' + estFuel.toLocaleString('id-ID');
+        }
+
+        // =========================================================================
+        // MODE NAVIGASI BELOKAN DEMI BELOKAN (TURN-BY-TURN)
+        // =========================================================================
+        function startNavigation() {
+            const activeStops = NavState.waypoints.filter(w => !w.done);
+            if (activeStops.length === 0) return;
+
+            NavState.isNavigating = true;
+            NavState.followUser = true;
+            document.getElementById('nav-banner').classList.remove('hidden');
+            document.getElementById('btn-start-nav').innerHTML = `<i class="ph-fill ph-navigation-arrow animate-pulse"></i><span>SEDANG NAVIGASI...</span>`;
+            
+            if (NavState.userPos) {
+                map.setView([NavState.userPos.lat, NavState.userPos.lng], 17, { animate: true });
+            }
+            updateNextTurnBanner();
+            showToast('Navigasi dimulai! Hati-hati di jalan.');
+        }
+
+        function stopNavigation() {
+            NavState.isNavigating = false;
+            document.getElementById('nav-banner').classList.add('hidden');
+            document.getElementById('btn-start-nav').innerHTML = `<i class="ph-fill ph-navigation-arrow text-base"></i><span>MULAI NAVIGASI</span>`;
+        }
+
+        function updateNextTurnBanner() {
+            if (!NavState.isNavigating) return;
+            const nextStop = NavState.waypoints.find(w => !w.done);
+            if (!nextStop) {
+                stopNavigation();
+                return;
+            }
+
+            const steps = NavState.routeSteps;
+            if (steps && steps.length > 1) {
+                const nextStep = steps[1];
+                const distM = Math.round(nextStep.distance);
+                const roadName = nextStep.name || nextStop.name;
+                const mod = nextStep.maneuver?.modifier || '';
+
+                let iconClass = 'ph-arrow-up';
+                let dirText = 'Lurus terus';
+                if (mod.includes('left')) { iconClass = 'ph-arrow-bend-up-left'; dirText = 'Belok kiri'; }
+                else if (mod.includes('right')) { iconClass = 'ph-arrow-bend-up-right'; dirText = 'Belok kanan'; }
+                else if (mod.includes('uturn')) { iconClass = 'ph-arrow-u-down-left'; dirText = 'Putar balik'; }
+
+                document.getElementById('nav-step-icon').className = `ph-bold ${iconClass} text-2xl`;
+                document.getElementById('nav-step-dist').textContent = `Dalam ${distM} meter • Menuju ${nextStop.name}`;
+                document.getElementById('nav-step-text').textContent = `${dirText} ke ${roadName}`;
+            } else {
+                document.getElementById('nav-step-dist').textContent = 'Mendekati titik tujuan';
+                document.getElementById('nav-step-text').textContent = nextStop.name;
+            }
+        }
+
+        function checkProximityToNextStop(lat, lng) {
+            const nextStop = NavState.waypoints.find(w => !w.done);
+            if (!nextStop) return;
+
+            const distMeters = map.distance([lat, lng], [nextStop.lat, nextStop.lng]);
+            if (distMeters <= 35) {
+                nextStop.done = true;
+                renderWaypointMarkers();
+                showToast(`Sampai di tujuan: ${nextStop.name}!`);
+                if (!NavState.waypoints.some(w => !w.done)) {
+                    stopNavigation();
+                }
+            }
+        }
+
+        function clearAllWaypoints() {
+            NavState.waypoints = [];
+            stopNavigation();
+            renderWaypointMarkers();
+            calculateRoute();
+            showToast('Semua titik rute dihapus', 'info');
+        }
+
+        // =========================================================================
+        // MODAL DAFTAR TITIK ANTAR (MULTI-STOP KURIR)
+        // =========================================================================
+        function openWaypointsModal() {
+            const html = `
+            <div class="space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="font-extrabold text-base">Daftar Titik Antar Paket (${NavState.waypoints.length})</h3>
+                        <p class="text-[11px] text-slate-500">Urutkan atau tandai paket yang sudah selesai diantar</p>
+                    </div>
+                    <button onclick="closeModal()" class="p-1.5 rounded-xl bg-slate-100 text-slate-600"><i class="ph-bold ph-x"></i></button>
+                </div>
+
+                ${NavState.waypoints.length === 0 ? `
+                    <div class="text-center py-8 text-slate-400 text-xs space-y-2">
+                        <i class="ph ph-map-pin-plus text-4xl block mx-auto"></i>
+                        <p>Belum ada titik tujuan. Ketuk langsung pada peta atau cari alamat di kotak atas.</p>
+                    </div>
+                ` : `
+                    <div class="space-y-2.5 max-h-80 overflow-y-auto">
+                        ${NavState.waypoints.map((wp, idx) => `
+                        <div class="p-3 rounded-2xl border ${wp.done ? 'bg-emerald-50/60 border-emerald-200 opacity-75' : 'bg-slate-50 border-slate-200'} flex items-center justify-between gap-2.5">
+                            <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                                <span class="w-6 h-6 rounded-full ${wp.done ? 'bg-emerald-600' : 'bg-navy-900'} text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                                    ${wp.done ? '✓' : idx + 1}
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-extrabold truncate ${wp.done ? 'line-through text-slate-500' : 'text-navy-900'}">${escapeHTML(wp.name)}</div>
+                                    <div class="text-[10px] text-slate-500 truncate">${escapeHTML(wp.address)}</div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button onclick="toggleWaypointDone('${wp.id}')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold ${wp.done ? 'bg-slate-200 text-slate-700' : 'bg-emerald-600 text-white'}">
+                                    ${wp.done ? 'Batal' : 'Selesai'}
+                                </button>
+                                <button onclick="savePlaceToFavorites('${wp.id}')" class="p-1.5 rounded-xl bg-amber-100 text-amber-700" title="Simpan ke Favorit">
+                                    <i class="ph-fill ph-star"></i>
+                                </button>
+                                <button onclick="removeWaypoint('${wp.id}')" class="p-1.5 rounded-xl bg-rose-100 text-rose-600" title="Hapus">
+                                    <i class="ph-bold ph-trash"></i>
+                                </button>
+                            </div>
+                        </div>`).join('')}
+                    </div>
+                `}
+
+                <div class="grid grid-cols-2 gap-2 pt-2">
+                    <button onclick="optimizeStopOrder()" class="py-2.5 rounded-xl bg-sky-600 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                        <i class="ph-bold ph-magic-wand"></i> Urutkan Terdekat
+                    </button>
+                    <button onclick="closeModal()" class="py-2.5 rounded-xl bg-navy-900 text-white text-xs font-bold">
+                        Tutup
+                    </button>
+                </div>
+            </div>`;
+            openModal(html);
+        }
+
+        function toggleWaypointDone(id) {
+            const wp = NavState.waypoints.find(w => w.id === id);
+            if (wp) wp.done = !wp.done;
+            renderWaypointMarkers();
+            calculateRoute();
+            openWaypointsModal();
+        }
+
+        function removeWaypoint(id) {
+            NavState.waypoints = NavState.waypoints.filter(w => w.id !== id);
+            renderWaypointMarkers();
+            calculateRoute();
+            openWaypointsModal();
+        }
+
+        // Algoritma Nearest-Neighbor untuk mengurutkan titik antar terdekat otomatis
+        function optimizeStopOrder() {
+            const active = NavState.waypoints.filter(w => !w.done);
+            const done = NavState.waypoints.filter(w => w.done);
+            if (active.length < 2) {
+                showToast('Minimal butuh 2 titik aktif untuk diurutkan', 'info');
+                return;
+            }
+
+            let curLat = NavState.userPos ? NavState.userPos.lat : map.getCenter().lat;
+            let curLng = NavState.userPos ? NavState.userPos.lng : map.getCenter().lng;
+            const remaining = [...active];
+            const sorted = [];
+
+            while (remaining.length > 0) {
+                let nearestIdx = 0;
+                let minDist = Infinity;
+                remaining.forEach((pt, idx) => {
+                    const d = map.distance([curLat, curLng], [pt.lat, pt.lng]);
+                    if (d < minDist) { minDist = d; nearestIdx = idx; }
+                });
+                const chosen = remaining.splice(nearestIdx, 1)[0];
+                sorted.push(chosen);
+                curLat = chosen.lat;
+                curLng = chosen.lng;
+            }
+
+            NavState.waypoints = [...done, ...sorted];
+            renderWaypointMarkers();
+            calculateRoute();
+            openWaypointsModal();
+            showToast('Rute diurutkan dari jarak terdekat!');
+        }
+
+        // =========================================================================
+        // LOKASI FAVORIT / BASECAMP / LANGGANAN
+        // =========================================================================
+        function savePlaceToFavorites(wpId) {
+            const wp = NavState.waypoints.find(w => w.id === wpId);
+            if (!wp) return;
+            NavState.savedPlaces.push({
+                id: 'fav_' + Date.now(),
+                name: wp.name,
+                address: wp.address,
+                lat: wp.lat,
+                lng: wp.lng
+            });
+            localStorage.setItem('rute_gw_places', JSON.stringify(NavState.savedPlaces));
+            showToast('Disimpan ke Lokasi Favorit!');
+        }
+
+        function openSavedPlacesModal() {
+            const html = `
+            <div class="space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h3 class="font-extrabold text-base">Lokasi Favorit & Basecamp</h3>
+                    <button onclick="closeModal()" class="p-1.5 rounded-xl bg-slate-100 text-slate-600"><i class="ph-bold ph-x"></i></button>
+                </div>
+
+                <button onclick="saveCurrentLocationAsFavorite()" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                    <i class="ph-bold ph-map-pin"></i> Simpan Posisi GPS Saya Sekarang
+                </button>
+
+                <div class="space-y-2 max-h-72 overflow-y-auto">
+                    ${NavState.savedPlaces.length === 0 ? '<p class="text-center text-xs text-slate-400 py-6">Belum ada lokasi favorit tersimpan.</p>' :
+                        NavState.savedPlaces.map(p => `
+                        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                            <div class="min-w-0 flex-1" onclick="selectSearchResult('${escapeAttr(p.name)}', ${p.lat}, ${p.lng}, '${escapeAttr(p.address)}'); closeModal();">
+                                <div class="text-xs font-extrabold text-navy-900 truncate">${escapeHTML(p.name)}</div>
+                                <div class="text-[10px] text-slate-500 truncate">${escapeHTML(p.address)}</div>
+                            </div>
+                            <button onclick="deleteFavorite('${p.id}')" class="p-1.5 text-rose-600"><i class="ph-bold ph-trash"></i></button>
+                        </div>`).join('')
+                    }
+                </div>
+            </div>`;
+            openModal(html);
+        }
+
+        function saveCurrentLocationAsFavorite() {
+            if (!NavState.userPos) {
+                showToast('Sinyal GPS belum terkunci', 'error');
+                return;
+            }
+            const { lat, lng } = NavState.userPos;
+            NavState.savedPlaces.push({
+                id: 'fav_' + Date.now(),
+                name: `Basecamp / Titik Saya (${new Date().toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'})})`,
+                address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+                lat, lng
+            });
+            localStorage.setItem('rute_gw_places', JSON.stringify(NavState.savedPlaces));
+            showToast('Posisi sekarang disimpan ke Favorit!');
+            openSavedPlacesModal();
+        }
+
+        function deleteFavorite(id) {
+            NavState.savedPlaces = NavState.savedPlaces.filter(p => p.id !== id);
+            localStorage.setItem('rute_gw_places', JSON.stringify(NavState.savedPlaces));
+            openSavedPlacesModal();
+        }
+
+        // =========================================================================
+        // PENGATURAN KALKULATOR TARIF & BENSIN
+        // =========================================================================
+        function openFareSettingsModal() {
+            const cfg = NavState.fareConfig;
+            const html = `
+            <div class="space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h3 class="font-extrabold text-base">Kalkulator Tarif & BBM</h3>
+                    <button onclick="closeModal()" class="p-1.5 rounded-xl bg-slate-100 text-slate-600"><i class="ph-bold ph-x"></i></button>
+                </div>
+                <form onsubmit="saveFareSettings(event)" class="space-y-3 text-xs">
+                    <div>
+                        <label class="font-bold text-slate-600 block mb-1">Tarif Buka Pintu / Minimum (Rp)</label>
+                        <input type="number" id="cfg-base" value="${cfg.baseFare}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 font-bold">
+                    </div>
+                    <div>
+                        <label class="font-bold text-slate-600 block mb-1">Tarif per Kilometer (Rp/km)</label>
+                        <input type="number" id="cfg-km" value="${cfg.perKmRate}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 font-bold">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="font-bold text-slate-600 block mb-1">Konsumsi BBM (km/liter)</label>
+                            <input type="number" id="cfg-kml" value="${cfg.fuelKmPerLiter}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 font-bold">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-600 block mb-1">Harga BBM / Liter (Rp)</label>
+                            <input type="number" id="cfg-fuelprice" value="${cfg.fuelPricePerLiter}" required class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 font-bold">
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-600 text-white font-extrabold text-sm">Simpan Pengaturan</button>
+                </form>
+            </div>`;
+            openModal(html);
+        }
+
+        function saveFareSettings(e) {
+            e.preventDefault();
+            NavState.fareConfig = {
+                baseFare: parseInt(document.getElementById('cfg-base').value, 10) || 0,
+                perKmRate: parseInt(document.getElementById('cfg-km').value, 10) || 0,
+                fuelKmPerLiter: parseInt(document.getElementById('cfg-kml').value, 10) || 40,
+                fuelPricePerLiter: parseInt(document.getElementById('cfg-fuelprice').value, 10) || 10000
+            };
+            localStorage.setItem('rute_gw_fare', JSON.stringify(NavState.fareConfig));
+            closeModal();
+            calculateRoute();
+            showToast('Tarif & estimasi bensin diperbarui');
+        }
+
+        function openExternalGoogleMaps() {
+            const nextStop = NavState.waypoints.find(w => !w.done);
+            if (!nextStop) return;
+            const url = `https://www.google.com/maps/dir/?api=1&destination=${nextStop.lat},${nextStop.lng}&travelmode=${NavState.travelMode === 'foot' ? 'walking' : 'driving'}`;
+            window.open(url, '_blank');
+        }
+
+        // =========================================================================
+        // UTILITAS UI
+        // =========================================================================
+        function closeSplash() {
+            const s = document.getElementById('app-splash');
+            if (!s || s.classList.contains('hidden')) return;
+            s.style.opacity = '0';
+            setTimeout(() => s.classList.add('hidden'), 450);
+        }
+
+        function openModal(html) {
+            document.getElementById('modal-box').innerHTML = html;
+            document.getElementById('modal-bg').classList.remove('hidden');
+        }
+        function closeModal() {
+            document.getElementById('modal-bg').classList.add('hidden');
+        }
+        document.getElementById('modal-bg').addEventListener('click', (e) => {
+            if (e.target.id === 'modal-bg') closeModal();
+        });
+
+        function showToast(msg, type = 'success') {
+            const box = document.getElementById('toast-box');
+            const el = document.createElement('div');
+            const bg = type === 'error' ? 'bg-rose-600' : (type === 'info' ? 'bg-navy-900' : 'bg-emerald-600');
+            el.className = `${bg} text-white px-4 py-2.5 rounded-2xl shadow-lg text-xs font-bold text-center`;
+            el.textContent = msg;
+            box.appendChild(el);
+            setTimeout(() => el.remove(), 2600);
+        }
+
+        function escapeHTML(str) {
+            return String(str || '').replace(/[&<>'"]/g, t => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[t]));
+        }
+        function escapeAttr(str) {
+            return String(str || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            setTimeout(closeSplash, 2600);
+            if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            }
+        });
+    </script>
+</body>
+</html>
