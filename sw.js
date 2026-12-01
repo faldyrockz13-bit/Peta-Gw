@@ -1,0 +1,3 @@
+const CACHE_NAME = 'peta-gw-v1';
+const ASSETS = [
+// ... existing code ...
